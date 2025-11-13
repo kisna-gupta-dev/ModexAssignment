@@ -25,6 +25,7 @@ const checkPort = async (port, maxPort = 65535) => {
 };
 
 (async () => {
+    try{
     const safePort = await checkPort(PORT);
     const getPort = (await import('get-port')).default; // dynamic import
     const final_port = await getPort({ port: safePort });
@@ -39,8 +40,40 @@ const checkPort = async (port, maxPort = 65535) => {
     // Routes
     app.use('/api/items', require('./routes/items'));
     app.use('/api/stats', require('./routes/stats'));
+    
+    // NEW: Contract API endpoint
+    const { getContractData } = require('./services/contractService');
 
-    require('./config/dbHandler.js').connect();
+    app.post('/api/contractApiTest', async (req, res) => {
+        /**
+         * @route    POST /api/contractApiTest
+         * @desc     Fetches token balance and metadata from a smart contract
+         * @author   Kisna Gupta
+         * @access   public
+         * @param    {Request}  req  - { walletAddress: "0x..." }
+         * @param    {Response} res  - Express response object
+         * @returns  {JSON}          { success, data: { tokenName, tokenSymbol, walletBalance, totalSupply } }
+         * @throws   400 on invalid address, 500 on contract failure
+         */
+        try {
+            const { walletAddress } = req.body;
+
+            if (!walletAddress || !walletAddress.match(/^0x[a-fA-F0-9]{40}$/)) {
+                return res.status(400).json({ error: 'Invalid Ethereum address' });
+            }
+
+            const result = await getContractData(walletAddress);
+            console.log('✅ Contract Data Fetched:', result.data);
+
+            res.json(result);
+        } catch (error) {
+            console.error('❌ API Error:', error.message);
+            res.status(500).json({ error: 'Failed to fetch contract data' });
+        }
+    });
+
+    // Adding "await" here
+    await require('./config/dbHandler.js').connect();
 
     /**
      * @route    [HTTP_METHOD] /api/endpoint
@@ -74,5 +107,9 @@ const checkPort = async (port, maxPort = 65535) => {
     // Start server
     app.listen(final_port, () => {
         console.log(`Backend running on http://localhost:${final_port}`);
-    });
+    });}
+    catch(error) {
+        console.error('Server startup error:', error.message);
+        process.exit(1);    
+    }
 })();
